@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AudioBook & Podcast Player</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Кастомный ползунок прогресса */
+        input[type="range"] {
+            -webkit-appearance: none;
+            background: rgba(255, 255, 255, 0.15);
+            height: 6px;
+            border-radius: 999px;
+            cursor: pointer;
+        }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 16px;
+            width: 16px;
+            border-radius: 50%;
+            background: #8b5cf6;
+            cursor: pointer;
+            transition: transform 0.1s;
+        }
+        input[type="range"]::-webkit-slider-thumb:hover {
+            transform: scale(1.2);
+        }
+    </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen flex items-center justify-center p-4 font-sans">
+
+    <div class="max-w-4xl w-full grid grid-cols-1 md:grid-cols-2 gap-6">
+        
+        <!-- Левая колонка: Плеер -->
+        <div class="bg-slate-900 border border-slate-800 rounded-3xl p-6 shadow-2xl flex flex-col justify-between">
+            <div>
+                <!-- Заголовок и кнопка загрузки -->
+                <div class="flex items-center justify-between mb-6">
+                    <span class="text-xs font-semibold uppercase tracking-wider text-violet-400 bg-violet-500/10 px-3 py-1 rounded-full">
+                        Аудиоплеер
+                    </span>
+                    <label class="cursor-pointer bg-violet-600 hover:bg-violet-500 transition text-white text-sm font-medium px-4 py-2 rounded-xl shadow-lg shadow-violet-600/20">
+                        + Выбрать файл
+                        <input type="file" id="audioInput" accept="audio/*" class="hidden">
+                    </label>
+                </div>
+
+                <!-- Обложка-заглушка -->
+                <div class="w-full aspect-square max-w-[220px] mx-auto bg-gradient-to-br from-violet-600/30 to-fuchsia-600/20 border border-violet-500/30 rounded-2xl flex flex-col items-center justify-center mb-6 p-4 text-center shadow-inner">
+                    <svg class="w-16 h-16 text-violet-400 mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"></path>
+                    </svg>
+                    <p id="trackTitle" class="font-semibold text-sm text-slate-200 line-clamp-2">
+                        Файл не выбран
+                    </p>
+                    <p id="savedBadge" class="text-xs text-emerald-400 mt-2 hidden">
+                        ✓ Позиция восстановлена
+                    </p>
+                </div>
+            </div>
+
+            <!-- Элементы управления -->
+            <div>
+                <!-- Прогресс-бар -->
+                <div class="mb-2">
+                    <input type="range" id="progressBar" value="0" min="0" max="100" class="w-full">
+                </div>
+                <div class="flex justify-between text-xs text-slate-400 mb-6 font-mono">
+                    <span id="currentTime">00:00</span>
+                    <span id="duration">00:00</span>
+                </div>
+
+                <!-- Кнопки воспроизведения -->
+                <div class="flex items-center justify-center gap-6 mb-6">
+                    <!-- Назад 15 сек -->
+                    <button id="rewindBtn" class="p-3 text-slate-300 hover:text-white hover:bg-slate-800 rounded-full transition" title="-15 секунд">
+                        <span class="text-xs font-bold block">-15с</span>
+                    </button>
+
+                    <!-- Play / Pause -->
+                    <button id="playPauseBtn" class="w-16 h-16 bg-violet-600 hover:bg-violet-500 text-white rounded-full flex items-center justify-center shadow-lg shadow-violet-600/30 transition transform active:scale-95">
+                        <svg id="playIcon" class="w-8 h-8 ml-1" fill="currentColor" viewBox="0 0 24 24">
+                            <path d="M8 5v14l11-7z"/>
+                        </svg>
+                        <svg id="pauseIcon" class="w-8 h-8 hidden" fill="currentColor" viewBox="0 0 24 24">
+                            <path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/>
+                        </svg>
+                    </button>
+
+                    <!-- Вперед 30 сек -->
+                    <button id="forwardBtn" class="p-3 text-slate-300 hover:text-white hover:bg-slate-800 rounded-full transition" title="+30 секунд">
+                        <span class="text-xs font-bold block">+30с</span>
+                    </button>
+                </div>
+
+                <!-- Скорость воспроизведения -->
+                <div class="flex items-center justify-between bg-slate-950/60 px-4 py-2.5 rounded-xl border border-slate-800/80">
+                    <span class="text-xs text-slate-400">Скорость:</span>
+                    <div class="flex gap-1" id="speedControls">
+                        <button data-speed="0.75" class="speed-btn text-xs px-2.5 py-1 rounded-lg text-slate-400 hover:text-white transition">0.75x</button>
+                        <button data-speed="1" class="speed-btn text-xs px-2.5 py-1 rounded-lg bg-violet-600 text-white font-medium transition">1x</button>
+                        <button data-speed="1.25" class="speed-btn text-xs px-2.5 py-1 rounded-lg text-slate-400 hover:text-white transition">1.25x</button>
+                        <button data-speed="1.5" class="speed-btn text-xs px-2.5 py-1 rounded-lg text-slate-400 hover:text-white transition">1.5x</button>
+                        <button data-speed="2" class="speed-btn text-xs px-2.5 py-1 rounded-lg text-slate-400 hover:text-white transition">2x</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Правая колонка: Заметки -->
+        <div class="bg-slate-900 border border-slate-800 rounded-3xl p-6 shadow-2xl flex flex-col">
+            <div class="flex items-center justify-between mb-4">
+                <h2 class="font-semibold text-slate-200 flex items-center gap-2">
+                    <span>📝</span> Заметки по книге
+                </h2>
+                <button id="insertTimestampBtn" class="text-xs bg-slate-800 hover:bg-slate-700 text-violet-300 px-3 py-1.5 rounded-lg transition">
+                    + Вставить таймкод
+                </button>
+            </div>
+            <p class="text-xs text-slate-400 mb-3">
+                Заметки сохраняются автоматически в браузере для каждой книги.
+            </p>
+            <textarea id="notesArea" placeholder="Записывайте сюда важные мысли, цитаты или таймкоды..." 
+                class="w-full flex-1 bg-slate-950/70 border border-slate-800 rounded-2xl p-4 text-sm text-slate-200 placeholder-slate-600 focus:outline-none focus:border-violet-500 resize-none leading-relaxed"></textarea>
+        </div>
+
+    </div>
+
+    <audio id="audioPlayer"></audio>
+
+    <script>
+        const audio = document.getElementById('audioPlayer');
+        const audioInput = document.getElementById('audioInput');
+        const playPauseBtn = document.getElementById('playPauseBtn');
+        const playIcon = document.getElementById('playIcon');
+        const pauseIcon = document.getElementById('pauseIcon');
+        const progressBar = document.getElementById('progressBar');
+        const currentTimeEl = document.getElementById('currentTime');
+        const durationEl = document.getElementById('duration');
+        const trackTitle = document.getElementById('trackTitle');
+        const savedBadge = document.getElementById('savedBadge');
+        const rewindBtn = document.getElementById('rewindBtn');
+        const forwardBtn = document.getElementById('forwardBtn');
+        const speedBtns = document.querySelectorAll('.speed-btn');
+        const notesArea = document.getElementById('notesArea');
+        const insertTimestampBtn = document.getElementById('insertTimestampBtn');
+
+        let currentFileName = 'default_book';
+
+        // Форматирование секунд в ММ:СС или ЧЧ:ММ:СС
+        function formatTime(seconds) {
+            if (isNaN(seconds)) return '00:00';
+            const h = Math.floor(seconds / 3600);
+            const m = Math.floor((seconds % 3600) / 60);
+            const s = Math.floor(seconds % 60);
+            if (h > 0) {
+                return `${h}:${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
+            }
+            return `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
+        }
+
+        // Загрузка файла
+        audioInput.addEventListener('change', function(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+
+            currentFileName = file.name;
+            trackTitle.textContent = file.name.replace(/\.[^/.]+$/, ""); // убираем расширение
+            const fileURL = URL.createObjectURL(file);
+            audio.src = fileURL;
+
+            // Загружаем сохраненные заметки
+            notesArea.value = localStorage.getItem('notes_' + currentFileName) || '';
+
+            // Проверяем сохраненное время
+            const savedTime = localStorage.getItem('time_' + currentFileName);
+            audio.onloadedmetadata = () => {
+                durationEl.textContent = formatTime(audio.duration);
+                progressBar.max = Math.floor(audio.duration);
+                if (savedTime && parseFloat(savedTime) > 0) {
+                    audio.currentTime = parseFloat(savedTime);
+                    savedBadge.classList.remove('hidden');
+                    setTimeout(() => savedBadge.classList.add('hidden'), 4000);
+                }
+            };
+        });
+
+        // Play / Pause
+        playPauseBtn.addEventListener('click', () => {
+            if (!audio.src) {
+                alert('Сначала выберите аудиофайл с компьютера!');
+                return;
+            }
+            if (audio.paused) {
+                audio.play();
+                playIcon.classList.add('hidden');
+                pauseIcon.classList.remove('hidden');
+            } else {
+                audio.pause();
+                playIcon.classList.remove('hidden');
+                pauseIcon.classList.add('hidden');
+            }
+        });
+
+        // Обновление прогресса и автосохранение позиции
+        audio.addEventListener('timeupdate', () => {
+            progressBar.value = Math.floor(audio.currentTime);
+            currentTimeEl.textContent = formatTime(audio.currentTime);
+            if (audio.currentTime > 0) {
+                localStorage.setItem('time_' + currentFileName, audio.currentTime);
+            }
+        });
+
+        // Перемотка ползунком
+        progressBar.addEventListener('input', () => {
+            audio.currentTime = progressBar.value;
+        });
+
+        // Кнопки -15с и +30с
+        rewindBtn.addEventListener('click', () => {
+            audio.currentTime = Math.max(0, audio.currentTime - 15);
+        });
+        forwardBtn.addEventListener('click', () => {
+            audio.currentTime = Math.min(audio.duration || 0, audio.currentTime + 30);
+        });
+
+        // Скорость воспроизведения
+        speedBtns.forEach(btn => {
+            btn.addEventListener('click', () => {
+                const speed = parseFloat(btn.dataset.speed);
+                audio.playbackRate = speed;
+                speedBtns.forEach(b => {
+                    b.classList.remove('bg-violet-600', 'text-white', 'font-medium');
+                    b.classList.add('text-slate-400');
+                });
+                btn.classList.add('bg-violet-600', 'text-white', 'font-medium');
+                btn.classList.remove('text-slate-400');
+            });
+        });
+
+        // Сохранение заметок
+        notesArea.addEventListener('input', () => {
+            localStorage.setItem('notes_' + currentFileName, notesArea.value);
+        });
+
+        // Кнопка вставки таймкода в заметки
+        insertTimestampBtn.addEventListener('click', () => {
+            const timeStr = `[${formatTime(audio.currentTime)}] `;
+            notesArea.value += (notesArea.value ? '\n' : '') + timeStr;
+            notesArea.focus();
+            localStorage.setItem('notes_' + currentFileName, notesArea.value);
+        });
+    </script>
+</body>
+</html>
