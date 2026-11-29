@@ -1,0 +1,27 @@
+name: Weekly Book Updates
+
+on:
+  schedule:
+    # Запуск каждую пятницу в 9:00 утра по UTC
+    - cron: '0 9 * * 5'
+  workflow_dispatch: # Позволяет запускать вручную в любой момент из вкладки Actions
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Send Email Notification
+        uses: dawidd6/action-send-mail@v3
+        with:
+          server_address: smtp.gmail.com
+          server_port: 465
+          username: ${{ secrets.MY_EMAIL }}
+          # Для работы отправки через Gmail вам также понадобится создать пароль приложения в Google аккаунте
+          password: ${{ secrets.MAIL_APP_PASSWORD }}
+          subject: "🔮 Новые книги и подборка мистики на эту неделю!"
+          body: "Привет! Проверь свой сайт с каталогом аудиокниг. Появились новые подборки и ссылки на свежие книги по мистике и про ведьм."
+          to: ${{ secrets.MY_EMAIL }}
+          from: GitHub Actions Bot
