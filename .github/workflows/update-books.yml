@@ -2,26 +2,122 @@ name: Weekly Book Updates
 
 on:
   schedule:
-    # Запуск каждую пятницу в 9:00 утра по UTC
+    # Каждую пятницу в 09:00 по UTC (в Германии это 10:00 зимой и 11:00 летом)
     - cron: '0 9 * * 5'
-  workflow_dispatch: # Позволяет запускать вручную в любой момент из вкладки Actions
+  workflow_dispatch: # Ручной запуск: вкладка Actions -> Weekly Book Updates -> Run workflow
+
+permissions:
+  contents: read
 
 jobs:
   notify:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
-      - name: Send Email Notification
-        uses: dawidd6/action-send-mail@v3
+      - name: Check settings and pick mail server
+        id: cfg
+        env:
+          MY_EMAIL: ${{ secrets.MY_EMAIL }}
+          MAIL_APP_PASSWORD: ${{ secrets.MAIL_APP_PASSWORD }}
+          SMTP_SERVER: ${{ vars.SMTP_SERVER }}
+          SMTP_PORT: ${{ vars.SMTP_PORT }}
+        run: |
+          missing=0
+          for name in MY_EMAIL MAIL_APP_PASSWORD; do
+            if [ -z "${!name}" ]; then
+              echo "::error title=Не найден секрет $name::Секрет $name не создан или пустой. Откройте Settings -> Secrets and variables -> Actions -> Secrets и создайте секрет с ТОЧНО таким именем."
+              missing=1
+            fi
+          done
+          if [ "$missing" != 0 ]; then exit 1; fi
+
+          srv="$SMTP_SERVER"; port="$SMTP_PORT"
+          if [ -z "$srv" ]; then
+            domain="${MY_EMAIL##*@}"; domain="${domain,,}"
+            case "$domain" in
+              gmail.com|googlemail.com) srv=smtp.gmail.com; port=465 ;;
+              mail.ru|inbox.ru|list.ru|bk.ru|internet.ru) srv=smtp.mail.ru; port=465 ;;
+              yandex.ru|yandex.com|yandex.ua|yandex.kz|yandex.by|ya.ru) srv=smtp.yandex.ru; port=465 ;;
+              gmx.de|gmx.net|gmx.at|gmx.ch|gmx.com) srv=mail.gmx.net; port=465 ;;
+              web.de) srv=smtp.web.de; port=587 ;;
+              ukr.net) srv=smtp.ukr.net; port=465 ;;
+              *)
+                echo "::error title=Неизвестный почтовый сервер::Не знаю SMTP-сервер для этого почтового домена. Создайте переменную SMTP_SERVER (и SMTP_PORT) в Settings -> Secrets and variables -> Actions -> Variables."
+                exit 1 ;;
+            esac
+          fi
+          echo "server=$srv" >> "$GITHUB_OUTPUT"
+          echo "port=${port:-465}" >> "$GITHUB_OUTPUT"
+          echo "Почтовый сервер: $srv, порт: ${port:-465}"
+
+      - name: Build the weekly digest
+        id: digest
+        env:
+          SITE_URL: ${{ vars.SITE_URL || 'https://sosofism.github.io/audiobook-player/' }}
+        run: |
+          since=$(date -u -d '7 days ago' +%F)
+          trim() { local s="$1"; s="${s#"${s%%[![:space:]]*}"}"; s="${s%"${s##*[![:space:]]}"}"; printf '%s' "$s"; }
+          esc() { sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g' -e 's/"/\&quot;/g'; }
+          count=0; items_html=""; items_txt=""
+          if [ -f new-books.txt ]; then
+            while IFS='|' read -r d t a u; do
+              d=$(trim "$d"); t=$(trim "$t"); a=$(trim "$a"); u=$(trim "$u")
+              if ! [[ "$d" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then continue; fi
+              if [[ "$d" < "$since" ]]; then continue; fi
+              if [ -z "$t" ]; then continue; fi
+              count=$((count+1))
+              li="<li style=\"margin-bottom:12px\"><b>$(printf '%s' "$t" | esc)</b>"
+              line="- $t"
+              if [ -n "$a" ]; then
+                li="$li<br><span style=\"color:#5f4d83\">$(printf '%s' "$a" | esc)</span>"
+                line="$line ($a)"
+              fi
+              if [[ "$u" =~ ^https?:// ]]; then
+                li="$li<br><a href=\"$(printf '%s' "$u" | esc)\">Открыть книгу</a>"
+                line="$line $u"
+              fi
+              items_html="$items_html$li</li>"
+              items_txt="$items_txt$line"$'\n'
+            done < <(tr -d '\r' < new-books.txt)
+          fi
+          {
+            echo '<div style="font-family:Arial,Helvetica,sans-serif;font-size:18px;line-height:1.6;color:#2a1a4a;max-width:560px">'
+            echo '<h2 style="color:#6d3fc7;margin:0 0 12px">🔮 Новости каталога аудиокниг</h2>'
+            if [ "$count" -gt 0 ]; then
+              echo "<p>За последнюю неделю добавлено книг: <b>$count</b></p><ul style=\"padding-left:20px\">$items_html</ul>"
+            else
+              echo '<p>На этой неделе новых книг не добавляли, но в каталоге всегда найдётся что послушать вечером.</p>'
+            fi
+            echo "<p style=\"margin-top:20px\"><a href=\"$SITE_URL\" style=\"display:inline-block;padding:14px 24px;background:#6d3fc7;color:#ffffff;text-decoration:none;border-radius:12px;font-weight:bold\">Открыть каталог</a></p>"
+            echo '<p style="color:#5f4d83;font-size:15px">Это письмо приходит раз в неделю, по пятницам.</p></div>'
+          } > mail.html
+          {
+            echo "Новости каталога аудиокниг"
+            echo
+            if [ "$count" -gt 0 ]; then
+              echo "За последнюю неделю добавлено книг: $count"
+              printf '%s' "$items_txt"
+            else
+              echo "На этой неделе новых книг не добавляли, но в каталоге всегда найдётся что послушать вечером."
+            fi
+            echo
+            echo "Каталог: $SITE_URL"
+          } > mail.txt
+          echo "count=$count" >> "$GITHUB_OUTPUT"
+          echo "Новых книг за неделю: $count"
+
+      - name: Send email
+        if: steps.digest.outputs.count != '0' || vars.SKIP_IF_EMPTY != 'yes'
+        uses: dawidd6/action-send-mail@27bf7a883db6de205849f760badd38a1a3ce0dd0 # v24
         with:
-          server_address: smtp.gmail.com
-          server_port: 465
+          server_address: ${{ steps.cfg.outputs.server }}
+          server_port: ${{ steps.cfg.outputs.port }}
           username: ${{ secrets.MY_EMAIL }}
-          # Для работы отправки через Gmail вам также понадобится создать пароль приложения в Google аккаунте
           password: ${{ secrets.MAIL_APP_PASSWORD }}
           subject: "🔮 Новые книги и подборка мистики на эту неделю!"
-          body: "Привет! Проверь свой сайт с каталогом аудиокниг. Появились новые подборки и ссылки на свежие книги по мистике и про ведьм."
-          to: ${{ secrets.MY_EMAIL }}
-          from: GitHub Actions Bot
+          from: "Аудиокниги <${{ secrets.MY_EMAIL }}>"
+          to: ${{ secrets.MAIL_TO || secrets.MY_EMAIL }}
+          html_body: file://mail.html
+          body: file://mail.txt
